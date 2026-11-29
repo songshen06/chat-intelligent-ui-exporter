@@ -71,10 +71,11 @@ test('unknownComponents lists the names the renderer does not know, once each',(
   assert.deepEqual(render.unknownComponents([t,t]),['choice-chip','stat']);
   assert.deepEqual(render.unknownComponents(null),[]);
 });
-test('a real GPT-6.2 card uses only known components',()=>{
+test('a real GPT-6.2 card uses only known components',t=>{
   const fs=require('node:fs'),path=require('node:path');const dir=path.join(__dirname,'fixtures');let checked=0;
   const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=path.join(d,e.name);if(e.isDirectory())walk(f);else if(/^msg-.*\.json$/.test(e.name)){const j=JSON.parse(fs.readFileSync(f,'utf8'));if(!j.dil?.code)continue;
     let t;try{t=render.evaluate({...j.dil,contentReferences:j.contentReferences},exec);}catch{continue;}checked++;assert.deepEqual(render.unknownComponents(t),[],f);}}};
+  if (!fs.existsSync(dir)) {t.skip('Private fixtures are not part of the public checkout');return;}
   walk(dir);assert.ok(checked>0,'fixtures with cards');
 });
 test('the export names the components it did not know',async()=>{

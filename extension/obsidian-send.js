@@ -80,10 +80,57 @@
 
   // Writes the note and its files under <folder>/<title>/. Returns the note's path inside the
   // chosen folder.
-  async function writeJob(vault, folder, job, log = () => {}) {
+  let writing = Promise.resolve();
+  function writeJob(vault, folder, job, log = () => {}) {
+    const run = () => writeUnlocked(vault, folder, job, log);
+    // Web Locks serializes separate relay tabs; the queue also covers non-browser callers.
+    if (root.navigator?.locks?.request) return root.navigator.locks.request('chat-export-obsidian-write', run);
+    const pending = writing.then(run, run);writing = pending.catch(() => {});return pending;
+  }
+  // Keep the extension while shortening, and reserve all target paths before any write.
+  function assetPaths(files) {
+    const directories = new Map(), used = new Map(), mapping = new Map();
+    const allocate = (parent, raw, file) => {
+      const safe = safeSegment(raw), ext = file ? /\.[^.]+$/.exec(safe)?.[0] || '' : '';
+      const rawExt = file ? /\.[^.]+$/.exec(raw)?.[0] || '' : '';
+      const extension = safe.length === 90 && rawExt && rawExt.length < 20 ? safeSegment(rawExt) : ext;
+      const stem = extension && safe.endsWith(extension) ? safe.slice(0, -extension.length) : safe;
+      const names = used.get(parent) || new Set();used.set(parent, names);
+      for (let n = 1; n < 10000; n++) {
+        const suffix = n === 1 ? '' : `-${n}`;
+        const name = Array.from(stem).slice(0, Math.max(1, 90 - Array.from(extension + suffix).length)).join('') + suffix + extension;
+        const key = name.normalize('NFC').toLowerCase();
+        if (!names.has(key)) {names.add(key);return name;}
+      }
+      throw Error('Too many colliding asset names');
+    };
+    for (const f of files) {
+      if (mapping.has(f.path)) throw Error('Duplicate asset path: ' + f.path);
+      const raw = String(f.path).replace(/\\/g, '/').split('/').map(x => x.trim()).filter(x => x && x !== '.' && x !== '..');
+      let original = '', parent = '';const parts = [];
+      raw.forEach((part, i) => {
+        original += '/' + part;
+        let name;
+        if (i < raw.length - 1) {name = directories.get(original);if (!name) {name = allocate(parent, part, false);directories.set(original, name);}}
+        else name = allocate(parent, part, true);
+        parts.push(name);parent = parts.join('/');
+      });
+      mapping.set(f.path, parts.join('/'));
+    }
+    return mapping;
+  }
+  function rewriteLinks(md, mapping) {
+    const targets = new Map();
+    for (const [from, to] of mapping) {targets.set(from, to);targets.set(encodeURI(from), encodeURI(to));}
+    return String(md).replace(/(\]\(<?)([^\n]*?)(>?\))/g, (all, start, target, end) => {
+      for (const [from, to] of targets) if (target === from || target.startsWith(from + ' "') || target.startsWith(from + '|') || target.startsWith(from + '#')) return start + to + target.slice(from.length) + end;
+      return all;
+    }).replace(/((?:src|href)=["'])([^"']+)(["'])/gi, (all, start, target, end) => targets.has(target) ? start + targets.get(target) + end : all);
+  }
+  async function writeUnlocked(vault, folder, job, log = () => {}) {
     let dir = vault;
     for (const part of safePath(folder)) dir = await dir.getDirectoryHandle(part, {create: true});
-    const exists = async name => {try {await dir.getDirectoryHandle(name);return true;} catch {return false;}};
+    const exists = async name => {try {await dir.getDirectoryHandle(name);return true;} catch (e) {if (e?.name === 'NotFoundError' || e?.name === 'TypeError') return false;if (e?.name === 'TypeMismatchError') return true;throw e;}};
     // The title as the folder's name; if Chrome refuses it anyway (a TypeError), a plainer one.
     const bases = [safeSegment(job.meta?.title, 'ChatGPT'), plainSegment(job.meta?.title, 'ChatGPT')];let name, home;
     for (let i = 0; i < bases.length; i++) {
@@ -92,16 +139,17 @@
       catch (e) {if (e?.name !== 'TypeError' || i === bases.length - 1) throw e;log(t('obs.badName', name));}
     }
     const write = async (parent, file, blob) => {const writable = await (await parent.getFileHandle(file, {create: true})).createWritable();await writable.write(blob);await writable.close();};
-    await write(home, `${name}.md`, new Blob([job.md], {type: 'text/markdown'}));
-    let bytes = job.md.length;const renamed = [];
+    const mapping = assetPaths(job.files), md = rewriteLinks(job.md, mapping);
+    let bytes = new Blob([md]).size;const renamed = [];
     for (const f of job.files) {
-      const parts = safePath(f.path);
+      const parts = mapping.get(f.path).split('/').filter(Boolean);
       if (!parts.length) continue;
       if (parts.join('/') !== f.path) renamed.push(`${f.path} → ${parts.join('/')}`);
       let parent = home;
       for (const part of parts.slice(0, -1)) parent = await parent.getDirectoryHandle(part, {create: true});
       await write(parent, parts.at(-1), f.blob);bytes += f.blob.size;log(t('obs.wrote', parts.join('/'), (f.blob.size / 1024).toFixed(0)));
     }
+    await write(home, `${name}.md`, new Blob([md], {type:'text/markdown'}));
     return {name, notePath: [...safePath(folder), name, `${name}.md`].join('/'), files: job.files.length, bytes, renamed};
   }
 
@@ -219,7 +267,7 @@
     refresh();
   }
 
-  const api = {CHUNK, safeSegment, safePath, uniqueName, toBase64, fromBase64, obsidianUrl, sendJob, receiver, writeJob, boot};
+  const api = {CHUNK, safeSegment, safePath, uniqueName, toBase64, fromBase64, obsidianUrl, sendJob, receiver, writeJob, assetPaths, rewriteLinks, boot};
   root.ChatExportObsidian = api;
   if (typeof module !== 'undefined') module.exports = api;
   // The page shows the language picked in the settings (read first), or the browser's.

@@ -20,7 +20,7 @@ test('settings move from the page\'s localStorage to chrome.storage.local once, 
   const other=Settings.create({area:s.area,events:s.events,page:page({chatExportProfile:'generic'})});await other.ready;
   assert.equal(other.values.profile,'obsidian');
   // New settings start at their defaults (panel-spec section 4).
-  for(const [k,v] of Object.entries({saveAs:false,exportKind:'zip',autoClose:false,fileName:'title-date',fileVersion:false,yaml:true,model:true,timestamps:false,sources:false,roleUser:'',roleAssistant:'ChatGPT',dockShow:true,dockPos:'input',uiFolder:false,language:'auto'}))
+  for(const [k,v] of Object.entries({saveAs:false,exportKind:'html',autoClose:false,fileName:'title-date',fileVersion:false,yaml:true,model:true,timestamps:false,sources:false,roleUser:'',roleAssistant:'ChatGPT',dockShow:true,dockPos:'input',uiFolder:false,language:'auto'}))
     assert.equal(store.values[k],v,k);
   // HTML now defaults to one file; a ZIP chosen before (stored, or in an old page key) stays ZIP.
   const fresh=Settings.create({area:fakeStorage().area,events:fakeStorage().events});await fresh.ready;assert.equal(fresh.values.htmlForm,'single');
@@ -40,7 +40,7 @@ test('one change reaches every place at once; a reset goes back to the defaults'
   assert.equal(b.values.proseHtml,'keep');assert.equal(b.values.htmlCards,false);
   await b.set({proseHtml:'escape'});assert.equal(a.values.proseHtml,'escape');assert.equal(a.values.profile,'obsidian');
   // Values of the wrong kind are ignored.
-  await a.set({exportKind:'docx',roleUser:42});assert.equal(b.values.exportKind,'zip');assert.equal(b.values.roleUser,'');
+  await a.set({exportKind:'docx',roleUser:42});assert.equal(b.values.exportKind,'html');assert.equal(b.values.roleUser,'');
   await a.set({language:'xx'});assert.equal(b.values.language,'auto');await a.set({language:'ja'});assert.equal(b.values.language,'ja');
   await b.reset();assert.deepEqual(a.values,Settings.defaults);assert.deepEqual(s.data,{});
 });
@@ -93,7 +93,7 @@ test('settings rows change in place: same elements, focus kept, values and summa
   // A group opens in place under its header; several can be open.
   const head=box.querySelector('[data-group="name"] .acch');head.click();box.querySelector('[data-group="md"] .acch').click();
   assert.equal(box.querySelectorAll('.acc.open').length,2);assert.equal(head.getAttribute('aria-expanded'),'true');
-  assert.equal(box.querySelector('[data-row="fileName"] .val').textContent,`示例：对话标题 - ${w.ChatExportSettings.day()}.zip`);
+  assert.equal(box.querySelector('[data-row="fileName"] .val').textContent,`示例：对话标题 - ${w.ChatExportSettings.day()}.html`);
   assert.ok(box.querySelector('[data-row="filePrefix"]').hidden,'the prefix shows only for its format');
   const fmt=box.querySelector('#fileName');fmt.value='prefix';fmt.dispatchEvent(new w.Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r));
   assert.ok(!box.querySelector('[data-row="filePrefix"]').hidden);assert.equal(box.querySelector('[data-group="name"] .acch .val').textContent,'前缀 - 标题');
@@ -130,7 +130,7 @@ async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversa
 test('on chatgpt.com the buttons are there, the sidebar opens from them, and nothing is read before it is needed',async()=>{
   const p=await residentPage(),{host,dock,w}=p,d=dock.shadowRoot;
   assert.ok(host.hidden,'the sidebar starts closed');assert.ok(!dock.hidden,'the buttons show');
-  assert.equal(d.getElementById('dExport').textContent,'导出MD 压缩包');assert.equal(d.querySelector('.vtag'),null,'no version under the buttons (the user, 2026-10-20)');assert.match(d.querySelector('.mfoot').textContent,new RegExp(`v${Settings.version.replace(/\./g,'\\.')}$`));
+  assert.equal(d.getElementById('dExport').textContent,'导出HTML');assert.equal(d.querySelector('.vtag'),null,'no version under the buttons (the user, 2026-10-20)');assert.match(d.querySelector('.mfoot').textContent,new RegExp(`v${Settings.version.replace(/\./g,'\\.')}$`));
   assert.equal(host.shadowRoot.querySelectorAll('#list input').length,0,'not read yet');
   // The export menu switches the default. Obsidian turns 「导出」 into the pill 保存到 Obsidian | 打开
   // (打开 off until this chat has a saved note), here and in the sidebar.

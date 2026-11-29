@@ -71,3 +71,7 @@ To see how a card falls back, open DevTools in the ChatGPT tab, switch the conso
 ## Packaging
 
 `npm run package` writes `releases/chat-intelligent-ui-exporter-<version>.zip` with the contents of `extension/`. Test a package by unzipping it into a new folder and loading that, in a fresh Chrome profile, so a missing file shows up.
+
+### Fork verification
+
+Public synthetic fixtures live in `tests/public/` and are committed. Private fixtures remain optional. `npm run build-course-libraries` regenerates pinned Chart.js/D3 bundles after `npm ci --ignore-scripts`; `npm run security-check` uses a temporary, signed-out Chrome profile and validates HTTP plus file:// interaction and security boundaries. No proxy or ChatGPT login is required. See `SECURITY-AND-MANUAL-QA.md` before manual live acceptance.

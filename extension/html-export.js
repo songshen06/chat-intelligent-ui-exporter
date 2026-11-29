@@ -155,7 +155,7 @@
   }
 
   // The frame every card runs in: it asks the page for the renderer and its card, then runs it.
-  const CARD_BOOT = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style></head><body><div id="root"></div><script>'
+  const CARD_BOOT = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src &apos;unsafe-inline&apos; &apos;unsafe-eval&apos;; style-src &apos;unsafe-inline&apos;; img-src data: blob:; frame-src data: blob:; connect-src &apos;none&apos;; object-src &apos;none&apos;; base-uri &apos;none&apos;; form-action &apos;none&apos;;"><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style></head><body><div id="root"></div><script>'
     + 'addEventListener("message",function boot(e){var d=e.data;if(!d||d.type!=="dil:init"||e.source!==parent)return;removeEventListener("message",boot);'
     + 'try{(0,eval)(d.runtime);ChatExportDilRender.mountLive(d,document,parent);}catch(err){parent.postMessage({type:"dil:error",frame:d.frame,message:String(err&&err.message||err)},"*");}});'
     + 'parent.postMessage({type:"dil:hello"},"*");</script></body></html>';
@@ -173,7 +173,7 @@
     };
     document.querySelectorAll('.card-host').forEach((host, id) => {
       const frame = document.createElement('iframe');
-      frame.className = 'card-frame';frame.title = data.text.card;frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+      frame.className = 'card-frame';frame.title = data.text.card;frame.setAttribute('sandbox', 'allow-scripts');
       frame.srcdoc = data.boot;host.append(frame);
       frames.push({id, host, frame, msg:Number(host.dataset.msg), card:Number(host.dataset.card), ready:false});
     });
@@ -199,7 +199,17 @@
         return;
       }
       const open = e.target.closest('.ab-open');
-      if (open) {const src = open.closest('.appblock').querySelector('iframe.ab-frame')?.getAttribute('srcdoc');if (src) window.open(URL.createObjectURL(new Blob([src], {type:'text/html'})), '_blank');return;}
+      if (open) {
+        const frame = open.closest('.appblock').querySelector('iframe.ab-frame'), src = frame?.getAttribute('srcdoc');
+        if (src) {
+          // A new window contains a trusted shell, never a promoted model-authored document.
+          const escape = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+          const shell = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline'; img-src data: blob:; frame-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"><title>${escape(frame.title)}</title><style>html,body,iframe{margin:0;width:100%;height:100%;border:0}iframe{position:fixed;inset:0}</style><iframe sandbox="allow-scripts" allow="fullscreen" title="${escape(frame.title)}" srcdoc="${escape(src)}"></iframe>`;
+          const url = URL.createObjectURL(new Blob([shell], {type:'text/html'}));
+          window.open(url, '_blank', 'noopener,noreferrer');setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
+        return;
+      }
       const picture = e.target.closest('.md img, .user-images img');
       if (picture && !picture.closest('a')) {const box = document.createElement('div');box.className = 'lightbox';const big = document.createElement('img');big.src = picture.src;big.alt = picture.alt;box.append(big);box.onclick = () => box.remove();document.body.append(box);return;}
     });
@@ -416,7 +426,11 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
     // Messages without cards still take a slot so data-msg indexes stay simple.
     const title = String(input.title || 'ChatGPT').replace(/\s+/g, ' ').trim() || 'ChatGPT';
     const sections = body.map(turn => `<section class="turn ${turn.role === 'user' ? 'user' : 'assistant'}"><h2 class="sr-only">${escapeHtml(turn.role === 'user' ? input.roles?.user || t('md.roleUser') : input.roles?.assistant || 'ChatGPT')}</h2>${turn.parts.join('\n')}</section>`).join('\n');
-    const warnings = input.warnings || [];
+    const warnings = [...(input.warnings || [])];
+    for (const item of input.items) for (const block of item.dil ? R.appBlocks(item.dil, item.contentReferences) : []) {
+      const missing = R.externalCourseResources(block);
+      if (missing.length) warnings.push(`${block.title}: external course resources blocked by offline security policy: ${missing.join(', ')}`);
+    }
     const notes = warnings.length ? `<footer class="notes"><h2>${escapeHtml(t('md.notes'))}</h2><ul>${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul></footer>` : '';
     const when = input.exportedAt || new Date().toISOString();
     // The page's own words, in the language of the export (the page has no extension to ask).
@@ -426,6 +440,7 @@ footer.notes{margin-top:48px;border-top:1px solid var(--border);padding-top:16px
 <html lang="${I18n.tag}">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline'; img-src 'self' file: data: blob: https://tile.openstreetmap.org; font-src data:; frame-src data: blob:; connect-src 'none'; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none';">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="generator" content="Chat &amp; Intelligent UI Exporter for ChatGPT ${escapeHtml(input.version || '')}">
 <title>${escapeHtml(title)}</title>

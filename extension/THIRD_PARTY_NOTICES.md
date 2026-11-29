@@ -11,3 +11,7 @@ Card icons are the shapes of Lucide icons (lucide-static 1.48.0, 211 icons, embe
 No remote scripts are loaded. An exported HTML page loads only map tiles from tile.openstreetmap.org when the reader is online and the map option was on.
 
 The exporter implementation is a new prototype. The previously installed proprietary ChatGPT Exporter has not been copied.
+
+## Offline course chart libraries
+
+Chart.js 4.5.1 (MIT), D3 7.9.0 (ISC). Sources are pinned in package-lock.json and embedded by scripts/build-course-libraries.cjs. Licenses: licenses/chartjs-LICENSE.md and licenses/d3-LICENSE.

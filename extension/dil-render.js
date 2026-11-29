@@ -773,13 +773,13 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   const SVG_TAGS = new Set(['svg','g','path','rect','circle','ellipse','line','polyline','polygon','text','tspan','defs','marker','linearGradient','radialGradient','stop','clipPath','pattern','use','title']);
   const SVG_CAMEL = new Set(['viewBox','markerWidth','markerHeight','refX','refY','preserveAspectRatio','gradientUnits','gradientTransform','patternUnits','patternContentUnits','markerUnits','startOffset','textLength','lengthAdjust','clipPathUnits']);
   // safe (live HTML, shown in a page rather than drawn to an image): no event attributes or script URLs.
-  function svgAttrs(p, isRoot, safe = false) {
+  function svgAttrs(p, isRoot, safe = true) {
     const out = [];
     for (const [key, value] of Object.entries(p)) {
       if (['key','xmlns','children','style'].includes(key) || value == null || typeof value === 'object') continue;
       const name = key === 'className' ? 'class' : SVG_CAMEL.has(key) ? key : key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
       if (!/^[a-z][\w:-]*$/i.test(name)) continue;
-      if (safe && (/^on/i.test(name) || /^\s*(javascript|data|vbscript):/i.test(String(value)))) continue;
+      if (safe && (/^on/i.test(name) || /^(javascript|data|vbscript):/i.test(String(value).replace(/[\u0000- \u007f]/g, '')))) continue;
       out.push(` ${name}="${escapeHtml(value)}"`);
     }
     if (isRoot) out.push(' xmlns="http://www.w3.org/2000/svg" style="display:block;max-width:100%;height:auto"');
@@ -839,11 +839,11 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
       const p = node.props || {}, kids = (c = ctx) => walk(node.children, c), inline = () => walk(node.children, {...ctx, inline:true});
       if (ctx.svg) {
         if (!SVG_TAGS.has(node.type)) return kids();
-        return `<${node.type}${svgAttrs(p, false, !!live)}>${kids()}</${node.type}>`;
+        return `<${node.type}${svgAttrs(p, false, true)}>${kids()}</${node.type}>`;
       }
       if (live) {const out = live(node, p, ctx, kids, inline);if (out !== undefined) return out;}
       switch (node.type) {
-        case 'svg': return `<svg${svgAttrs(p, true, !!live)}>${kids({svg:true})}</svg>`;
+        case 'svg': return `<svg${svgAttrs(p, true, true)}>${kids({svg:true})}</svg>`;
         case 'bold': return `<strong>${inline()}</strong>`;
         case 'italic': return `<em>${inline()}</em>`;
         case 'strike': case 'strikethrough': return `<s>${inline()}</s>`;
@@ -1209,11 +1209,18 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     });
     if (parent !== window) parent.postMessage({type:'ab:ready'}, '*');
   });
+  // No network, credentials, forms or popups. Inline course code and canvas/SVG stay live.
+  const COURSE_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src data: blob:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none';";
+  // Prepend before *all* model markup (including malformed/missing heads), never after a script.
+  const secureCourseHtml = html => `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHtml(COURSE_CSP)}">` + String(html).replace(/^\s*<!doctype[^>]*>/i, '');
   function appBlockFrameHtml(block) {
     const script = `<script>(${APPBLOCK_BIND})();(${APPBLOCK_SIZE})();</script>`, html = standaloneHtml(block);
-    return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + script) : /<html[^>]*>/i.test(html) ? html.replace(/<html[^>]*>/i, m => m + script) : script + html;
+    return secureCourseHtml(script + html);
   }
-  const appBlockFrame = (block, invocationId) => `<iframe class="ab-frame" title="${escapeHtml(block.title || t('dil.app'))}"${invocationId ? ` data-invocation="${escapeHtml(invocationId)}"` : ''} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" srcdoc="${escapeHtml(appBlockFrameHtml(block))}"></iframe>`;
+  const appBlockFrame = (block, invocationId) => `<iframe class="ab-frame" title="${escapeHtml(block.title || t('dil.app'))}"${invocationId ? ` data-invocation="${escapeHtml(invocationId)}"` : ''} sandbox="allow-scripts" allow="fullscreen" srcdoc="${escapeHtml(appBlockFrameHtml(block))}"></iframe>`;
+  function standaloneCourse(block) {
+    return secureCourseHtml(`<title>${escapeHtml(block.title || t('dil.app'))}</title><style>html,body{margin:0;height:100%}.ab-frame{position:fixed;inset:0;width:100%;height:100%;border:0}</style>${appBlockFrame(block)}`);
+  }
   // A card's bind prop, as evaluate keeps it in the HTML export:
   // {name: {__appBlockBindEntry:'value', value:JSON text} | {__appBlockBindEntry:'callback', handler:n}}.
   function bindingsOf(bind, handlers = []) {
@@ -1616,7 +1623,32 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const viz = `--viz-text:#0d0d0d;--viz-sub:#5d5d5d;--viz-muted:#8f8f8f;--viz-border:rgba(13,13,13,.15);--viz-card:#fff;--viz-bg:#fff;--viz-accent:#3a83f7;--viz-accent-bg:#e8f1fe;${PALETTE.map((c, i) => `--viz-series-${i + 1}:${c}`).join(';')}`;
     return `:root{${viz}}*,::before,::after{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#0d0d0d}${out.join('')}`;
   })();
+  // A small, explicit CDN compatibility map, not an arbitrary URL downloader.
+  if (!root.ChatExportCourseLibraries && typeof module !== 'undefined') require('./course-libraries.js');
+  function courseLibrary(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== 'https:' || !['cdn.jsdelivr.net','unpkg.com','cdnjs.cloudflare.com'].includes(u.hostname)) return null;
+      if (/^\/(?:npm\/)?chart\.js(?:@4(?:\.[\d]+){0,2})?(?:\/dist\/chart\.umd(?:\.min)?\.js)?$/.test(u.pathname) || /^\/ajax\/libs\/Chart\.js\/4\.[\d.]+\/chart\.umd(?:\.min)?\.js$/.test(u.pathname)) return 'chart';
+      if (/^\/(?:npm\/)?d3(?:@7(?:\.[\d]+){0,2})?(?:\/dist\/d3(?:\.min)?\.js)?$/.test(u.pathname) || /^\/ajax\/libs\/d3\/7\.[\d.]+\/d3(?:\.min)?\.js$/.test(u.pathname)) return 'd3';
+    } catch {}
+    return null;
+  }
+  function inlineCourseLibraries(html) {
+    return String(html).replace(/<script\b([^>]*)>[^]*?<\/script\s*>/gi, (all, attrs) => {
+      const src = /\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i.exec(attrs);
+      if (!src) return all;
+      const key = courseLibrary(src[1] || src[2] || src[3]), source = root.ChatExportCourseLibraries?.[key];
+      // Unknown scripts stay in place: CSP blocks them and the export reports them.
+      return source ? `<script data-offline-library="${key}">${source.replace(/<\/script/gi, '<\\/script')}</script>` : all;
+    });
+  }
+  function externalCourseResources(block) {
+    const resources = [...String(block.content).matchAll(/\b(src|href)\s*=\s*["'](https?:\/\/[^"']+)["']/gi)];
+    return resources.map(x => x[2]).filter(url => !courseLibrary(url));
+  }
   function standaloneHtml(block) {
+    block = {...block, content:inlineCourseLibraries(block.content)};
     const style = `<style data-exporter="tailwind-lite">${TAILWIND_LITE}</style>`;
     if (/<html[\s>]/i.test(block.content)) return /<head[^>]*>/i.test(block.content) ? block.content.replace(/<head[^>]*>/i, m => m + style) : block.content;
     return `<!doctype html>\n<html lang="zh">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>${escapeHtml(block.title)}</title>\n${style}\n</head>\n<body>\n${block.content}\n</body>\n</html>\n`;
@@ -1673,7 +1705,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
       const onMessage = event => {if (event.source !== frame.contentWindow || event.data?.nonce !== nonce) return;event.data.error ? finish(reject, Error(event.data.error)) : finish(resolve, event.data);};
       const timer = setTimeout(() => finish(reject, Error(t('dil.e.previewTimeout'))), timeout);
       view.addEventListener('message', onMessage);
-      frame.srcdoc = appBlockCaptureHtml(block, nonce, {wait});
+      frame.srcdoc = secureCourseHtml(appBlockCaptureHtml(block, nonce, {wait}));
       doc.body.append(frame);
     }).then(({png, width, height}) => {
       const binary = view.atob(String(png).split(',')[1] || ''), bytes = new Uint8Array(binary.length);
@@ -1742,7 +1774,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
   const api = {evaluate, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
-    LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};
+    standaloneCourse, COURSE_CSP, secureCourseHtml, courseLibrary, inlineCourseLibraries, externalCourseResources, LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `globalThis.ChatExportCourseLibraries=${JSON.stringify(root.ChatExportCourseLibraries || {})};(${dilRenderModule})(globalThis);`};
   root.ChatExportDilRender = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

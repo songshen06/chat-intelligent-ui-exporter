@@ -115,3 +115,9 @@ Chat & Intelligent UI Exporter for ChatGPT · 最后更新：2026-11-28
 本政策的变更会发布在公开仓库的这个文件里：https://github.com/letheli710/chat-intelligent-ui-exporter 。有问题请在那里提 issue，或写信到 letheli710@gmail.com。
 
 本扩展与 OpenAI 无关。
+
+## Fork 1.2.1 security update / 安全更新
+
+This fork denies network access from untrusted course code. Exported course scripts run in opaque sandbox frames; opening a separate course window retains that isolation. Supported Chart.js/D3 dependencies are embedded from pinned local versions, not fetched at playback. Unsupported remote course resources are blocked. The explicit OpenStreetMap online-map button and user-clicked web links remain network features. Earlier descriptions of unrestricted exported-page resource loading describe the upstream release, not this fork's course policy.
+
+本 Fork 中课程代码不能自由联网；常用 Chart.js/D3 依赖离线内嵌，未知依赖被拦截。单独打开课程仍保留沙箱。用户主动点击的在线地图和外链仍可能联网；这不构成零漏洞或真实课程完全一致的保证。
