@@ -10,7 +10,9 @@ const exec = (code, scope) => vm.runInNewContext(code, {...scope}, {timeout:3000
 
 test('html-check passes on a spread of fixtures (cards, AppBlocks, map, lab cards)', async () => {
   for (const name of ['EDGE-01', 'EDGE-04', 'EDGE-05', 'EDGE-09', 'PRO-09', 'lab-survey']) {
-    const r = await checkFixture(fixtures().find(f => f.name === name));
+    const fixture = fixtures().find(f => f.name === name);
+    if (!fixture) throw Object.assign(Error('Private fixture unavailable'), {code:'ENOENT', path:`tests/fixtures/${name}`});
+    const r = await checkFixture(fixture);
     assert.deepEqual(r.errors, [], name);
   }
 });
@@ -60,7 +62,7 @@ test('EDGE-05: each AppBlock runs in a sandboxed srcdoc frame that reports its h
   const doc = page((await runExport(load('05'), {html:'single'})).html), frames = [...doc.querySelectorAll('figure.appblock iframe.ab-frame')];
   assert.equal(frames.length, 3);
   for (const f of frames) {
-    assert.equal(f.getAttribute('sandbox'), 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+    assert.equal(f.getAttribute('sandbox'), 'allow-scripts');
     assert.match(f.getAttribute('srcdoc'), /ab:size/);assert.match(f.getAttribute('srcdoc'), /tailwind-lite/);
   }
   assert.match(doc.querySelector('figure.appblock figcaption').textContent, /嵌入应用：应用A · 旋转动画/);
@@ -181,6 +183,6 @@ test('the panel offers the HTML export, remembers its form and the background ac
   // The words (language files, then i18n.js) load before every script that shows them.
   const scripts = JSON.parse(fs.readFileSync('extension/manifest.json', 'utf8')).content_scripts[0].js;
   assert.deepEqual(scripts.slice(0, 11), [...['en', 'zh_CN', 'zh_TW', 'ja', 'ko', 'es', 'pt_BR', 'fr', 'de', 'ru'].map(l => `locales/${l}.js`), 'i18n.js']);
-  assert.deepEqual(scripts.slice(11, 16), ['jszip.min.js', 'marked.min.js', 'fast-text.js', 'dil-render.js', 'html-export.js']);
+  assert.deepEqual(scripts.slice(11, 17), ['jszip.min.js', 'marked.min.js', 'fast-text.js', 'course-libraries.js', 'dil-render.js', 'html-export.js']);
   assert.match(background, /\(zip\|md\|json\|html\)/);
 });

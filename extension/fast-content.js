@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.2.0';
+  const version='1.2.1';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -591,7 +591,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       for(const image of images){if(image.blob){localAssets[image.url]=image.path;assets.push({path:image.path,blob:image.blob,messageId:m.id,kind:'ui-image'});m.md=m.md.split(`](${image.url})`).join(`](${image.path})`);}else warnings.push(`${m.id}: ${t('warn.uiImageFailed',image.error)}`);}
       if(!html)await stripGalleries(m,images,assets);await captureMaps(m,assets,warnings,html);await captureLearning(m,assets,warnings,learningShots);
       const blocks=blocksOf(m).map(b=>({...b,path:`ui/appblock-${safe(m.id)}-${safe(b.id)}.html`})),linked=new Set();
-      for(const b of blocks)assets.push({path:b.path,blob:new Blob([dilRender.standaloneHtml(b)],{type:'text/html'}),messageId:m.id,kind:'appblock'});
+      for(const b of blocks)assets.push({path:b.path,blob:new Blob([dilRender.standaloneCourse(b)],{type:'text/html'}),messageId:m.id,kind:'appblock'});
       // The preview image goes above the link; inside a folded card note each new line keeps the quote prefix.
       m.md=m.md.replace(/^([> ]*)(.*?)\u0000APPBLOCK:([^\u0000]*)\u0000/gm,(_,quote,before,id)=>{const b=blocks.find(x=>x.invocationId===id);if(!b)return `${quote}${before}${t('md.appMissing',id)}`;linked.add(b.path);
         const shot=m.appPreviews?.[id],lines=[];

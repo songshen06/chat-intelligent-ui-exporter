@@ -232,3 +232,9 @@ Built with [marked](https://github.com/markedjs/marked) (Markdown to HTML), [JSZ
 ## License
 
 [MIT](LICENSE). This project is not affiliated with, endorsed by or sponsored by OpenAI. ChatGPT is a trademark of OpenAI.
+
+## Fork security and interactive-course build (1.2.1)
+
+This fork keeps self-contained HTML courses interactive while denying untrusted course network access and sandbox escapes. Chart.js 4.x and D3 7.x CDN references can be replaced with pinned offline libraries. Unsupported external dependencies are blocked, not silently trusted. This is not a pixel-perfect ChatGPT clone or a zero-vulnerability guarantee.
+
+See [security boundaries and manual acceptance](docs/SECURITY-AND-MANUAL-QA.md). Run `npm run security-check` for real Chromium HTTP/file:// course and isolation tests, using synthetic public data only. Screenshots and test output are written to `.verify/`.

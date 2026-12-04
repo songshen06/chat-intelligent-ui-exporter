@@ -12,3 +12,5 @@ releases/
 *.log
 archive/
 Output/
+
+.verify/
